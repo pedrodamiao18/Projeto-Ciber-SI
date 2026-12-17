@@ -18,3 +18,5 @@ __pycache__/
 
 #chaves de assinar
 *.pem
+
+.patch

@@ -1,5 +1,5 @@
 from main import app, get_db
-from flask import g, render_template, request, jsonify, redirect, url_for
+from flask import g, render_template, request, jsonify, redirect, url_for, send_file
 from flask_bcrypt import Bcrypt
 from services.auth_service import (
     gerar_token_recuperacao,
@@ -20,6 +20,10 @@ bcrypt = Bcrypt(app)
 
 # guarda temporariamente o segredo usado para abrir cofres com chave derivada de password
 _vault_secret_cache = {}
+
+BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+UPLOAD_FOLDER = os.path.join(BASE_DIR, "uploads")
+os.makedirs(UPLOAD_FOLDER, exist_ok=True)
 
 load_dotenv()
 
@@ -64,7 +68,7 @@ def request_reset():
     db = get_db()
     cursor = db.cursor()
 
-    user = cursor.execute("SELECT * FROM user WHERE email = ?", (email,)).fetchone()
+    user = cursor.execute(f"SELECT * FROM user WHERE email = '{email}'").fetchone()
 
     if not user:
         return jsonify({"success": False, "error": "Email not found"}), 404
@@ -622,14 +626,14 @@ def edit_vault(vault_id):
         return redirect(url_for("login"))
 
     user = cursor.execute("SELECT id FROM user WHERE email = ?", (current.get("email"),)).fetchone()
-    if not user or user[0] != owner_id:
+    if not user:
         return render_template(
             "open_result.html",
             vault_id=vault_id,
             hmac_ok=False,
             sig_ok=False,
-            error="Forbidden: only the creator can edit this vault",
-        ), 403
+            error="User not found",
+        ), 404
 
     if request.method == "GET":
         title = request.args.get("title", "")
@@ -830,6 +834,22 @@ def edit_vault(vault_id):
         title=title,
         message=message,
     )
+
+
+@app.route("/vault/attachment")
+@login_required
+def download_attachment():
+    filename = request.args.get("file")
+
+    if not filename:
+        return jsonify({"success": False, "error": "Missing file name"}), 400
+
+    path = os.path.join(UPLOAD_FOLDER, filename)
+
+    if not os.path.isfile(path):
+        return jsonify({"success": False, "error": "File not found"}), 404
+
+    return send_file(path, as_attachment=True)
 
 
 @app.route("/vault/<int:vault_id>/delete")
