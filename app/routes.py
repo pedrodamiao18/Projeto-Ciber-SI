@@ -68,7 +68,7 @@ def request_reset():
     db = get_db()
     cursor = db.cursor()
 
-    user = cursor.execute(f"SELECT * FROM user WHERE email = '{email}'").fetchone()
+    user = cursor.execute("SELECT * FROM user WHERE email = ?", (email,)).fetchone()
 
     if not user:
         return jsonify({"success": False, "error": "Email not found"}), 404
@@ -634,6 +634,15 @@ def edit_vault(vault_id):
             sig_ok=False,
             error="User not found",
         ), 404
+
+    if owner_id != user[0]:
+        return render_template(
+            "open_result.html",
+            vault_id=vault_id,
+            hmac_ok=False,
+            sig_ok=False,
+            error="Forbidden: only the creator can edit this vault",
+        ), 403
 
     if request.method == "GET":
         title = request.args.get("title", "")
